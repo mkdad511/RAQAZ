@@ -593,16 +593,17 @@
     </div>
   </div>
 
-  <!-- Admin PIN Gate Modal (strictly via #admin hash) -->
+  <!-- Admin Login Modal (strictly via #admin hash) -->
   <div id="adminPinModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/90 backdrop-blur-md">
     <div class="glass-modal w-full max-w-sm rounded-3xl p-7 text-center space-y-5 relative">
       <button id="closePinModal" type="button" class="btn-glass absolute top-4 left-4 w-9 h-9 flex items-center justify-center">✕</button>
       <div class="space-y-1">
         <p class="font-brand text-xl font-bold tracking-[0.25em]">RAQAZ</p>
-        <p class="text-xs text-zinc-400">لوحة الإدارة — أدخل رمز الدخول</p>
+        <p class="text-xs text-zinc-400">لوحة الإدارة — تسجيل الدخول</p>
       </div>
-      <input id="adminPinInput" type="password" inputmode="numeric" placeholder="••••" class="glass-input w-full px-4 py-3 text-center text-lg tracking-[0.4em] rounded-full" />
-      <p id="adminPinError" class="text-xs text-red-400 hidden">رمز الدخول غير صحيح</p>
+      <input id="adminUsernameInput" type="text" autocomplete="username" placeholder="اسم المستخدم" class="glass-input w-full px-4 py-3 text-sm rounded-full" />
+      <input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="كلمة المرور" class="glass-input w-full px-4 py-3 text-sm rounded-full" />
+      <p id="adminPinError" class="text-xs text-red-400 hidden">اسم المستخدم أو كلمة المرور غير صحيحة</p>
       <button id="adminPinSubmitBtn" type="button" class="btn-primary w-full py-3 text-sm">دخول</button>
     </div>
   </div>
@@ -758,11 +759,12 @@
         <section id="admin-tab-settings" class="admin-tab-section hidden space-y-5">
           <div class="grid md:grid-cols-2 gap-5">
             <div class="glass-panel rounded-2xl p-5 space-y-4">
-              <h4 class="font-bold text-base">تغيير رمز الدخول (Admin PIN)</h4>
-              <div class="flex gap-2">
-                <input id="newPinInput" type="password" inputmode="numeric" placeholder="الرمز الجديد" class="glass-input flex-1 px-4 py-2.5 text-sm rounded-full" />
-                <button id="savePinBtn" type="button" class="btn-primary px-6 py-2.5 text-sm">تحديث</button>
+              <h4 class="font-bold text-base">بيانات دخول لوحة الإدارة</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="newAdminUsernameInput" type="text" autocomplete="username" placeholder="اسم المستخدم الجديد" class="glass-input px-4 py-2.5 text-sm rounded-full" />
+                <input id="newAdminPasswordInput" type="password" autocomplete="new-password" placeholder="كلمة المرور الجديدة" class="glass-input px-4 py-2.5 text-sm rounded-full" />
               </div>
+              <button id="saveAdminCredentialsBtn" type="button" class="btn-primary w-full px-6 py-2.5 text-sm">تحديث بيانات الدخول</button>
             </div>
 
             <div class="glass-panel rounded-2xl p-5 space-y-4">
@@ -800,7 +802,8 @@
 
       // Default Storefront State
       const defaultState = {
-        pin: '1234',
+        adminUsername: 'admin',
+        adminPassword: 'RAQAZ123',
         theme: 'dark',
         showAnnouncement: true,
         showFooterTiktok: false,
@@ -878,7 +881,6 @@
       let state = loadState();
       let draftMedia = [];
       let mediaUrlCache = new Map();
-      let carouselIndices = {};
       let cardSelections = {};
 
       function parseNumericValue(value, fallback) {
@@ -1180,21 +1182,13 @@
 
         const cardsHtml = await Promise.all(filtered.map(async (p) => {
           const mediaList = Array.isArray(p.media) && p.media.length ? p.media : [{ type: 'image', url: 'https://placehold.co/800x1000/111114/ffffff?text=RAQAZ' }];
-          const idx = Math.min(carouselIndices[p.id] || 0, mediaList.length - 1);
-          const current = mediaList[idx];
+          const current = mediaList[0];
           const src = await getMediaObjectURL(current);
 
           const mediaEl = current.type === 'video'
             ? `<video src="${escapeHtml(src)}" class="w-full h-full object-cover" muted playsinline loop autoplay></video>`
             : `<img src="${escapeHtml(src)}" alt="${escapeHtml(p.name)}" onerror="this.src='https://placehold.co/800x1000/111114/ffffff?text=RAQAZ'" class="w-full h-full object-cover" />`;
 
-          const controls = mediaList.length > 1 ? `
-            <button type="button" data-card-prev="${escapeHtml(p.id)}" class="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/65 border border-white/25 text-white flex items-center justify-center hover:bg-black/90 transition z-10">‹</button>
-            <button type="button" data-card-next="${escapeHtml(p.id)}" class="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/65 border border-white/25 text-white flex items-center justify-center hover:bg-black/90 transition z-10">›</button>
-            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
-              ${mediaList.map((_, i) => `<span class="w-2 h-2 rounded-full ${i === idx ? 'bg-white' : 'bg-white/35'}"></span>`).join('')}
-            </div>
-          ` : '';
           const sizes = p.sizes && p.sizes.length ? p.sizes : ['S', 'M', 'L', 'XL', 'XXL'];
           if (!cardSelections[p.id]) {
             cardSelections[p.id] = {
@@ -1209,7 +1203,6 @@
             <article class="product-card overflow-hidden flex flex-col">
               <div class="product-media relative aspect-square bg-zinc-950 overflow-hidden cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
                 ${mediaEl}
-                ${controls}
                 <span class="absolute top-3 right-3 px-3 py-1 rounded-full text-[11px] font-semibold bg-black/70 border border-white/20 backdrop-blur">${escapeHtml(p.category)}</span>
               </div>
               <div class="p-3 sm:p-5 flex-1 flex flex-col justify-between gap-3">
@@ -1228,33 +1221,10 @@
 
         grid.innerHTML = cardsHtml.join('');
 
-        // Wire card clicks & carousel arrows
+        // Wire card clicks
         grid.querySelectorAll('[data-open-prod]').forEach((el) => {
           el.addEventListener('click', (e) => {
-            if (e.target.closest('[data-card-prev],[data-card-next]')) return;
             openProductModal(el.dataset.openProd);
-          });
-        });
-
-        grid.querySelectorAll('[data-card-prev]').forEach((btn) => {
-          btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const id = btn.dataset.cardPrev;
-            const prod = state.products.find((x) => x.id === id);
-            if (!prod || !prod.media.length) return;
-            carouselIndices[id] = ((carouselIndices[id] || 0) - 1 + prod.media.length) % prod.media.length;
-            renderProducts();
-          });
-        });
-
-        grid.querySelectorAll('[data-card-next]').forEach((btn) => {
-          btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const id = btn.dataset.cardNext;
-            const prod = state.products.find((x) => x.id === id);
-            if (!prod || !prod.media.length) return;
-            carouselIndices[id] = ((carouselIndices[id] || 0) + 1) % prod.media.length;
-            renderProducts();
           });
         });
 
@@ -1589,7 +1559,8 @@
       // Admin Panel Helpers
       function openAdminPinGate() {
         document.getElementById('adminPinError').classList.add('hidden');
-        document.getElementById('adminPinInput').value = '';
+        document.getElementById('adminUsernameInput').value = '';
+        document.getElementById('adminPasswordInput').value = '';
         const m = document.getElementById('adminPinModal');
         m.classList.remove('hidden');
         m.classList.add('flex');
@@ -1601,6 +1572,8 @@
         loadAdminCopyInputs();
         renderAdminStaff();
         renderAdminOrders();
+        document.getElementById('newAdminUsernameInput').value = state.adminUsername || 'admin';
+        document.getElementById('newAdminPasswordInput').value = '';
         const m = document.getElementById('adminPanelModal');
         m.classList.remove('hidden');
         m.classList.add('flex');
@@ -1845,10 +1818,12 @@
       });
 
       // Admin PIN Gate & Panel Navigation
-      function verifyAdminPin() {
-        const entered = document.getElementById('adminPinInput').value.trim();
+      function verifyAdminLogin() {
+        const enteredUsername = document.getElementById('adminUsernameInput').value.trim();
+        const enteredPassword = document.getElementById('adminPasswordInput').value.trim();
         const errEl = document.getElementById('adminPinError');
-        if (entered === String(state.pin || '1234')) {
+        if (enteredUsername === String(state.adminUsername || 'admin') &&
+            enteredPassword === String(state.adminPassword || 'RAQAZ123')) {
           errEl.classList.add('hidden');
           const pinModal = document.getElementById('adminPinModal');
           pinModal.classList.add('hidden');
@@ -1858,9 +1833,9 @@
           errEl.classList.remove('hidden');
         }
       }
-      document.getElementById('adminPinSubmitBtn').addEventListener('click', verifyAdminPin);
-      document.getElementById('adminPinInput').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') verifyAdminPin();
+      document.getElementById('adminPinSubmitBtn').addEventListener('click', verifyAdminLogin);
+      document.getElementById('adminPasswordInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') verifyAdminLogin();
       });
       document.getElementById('closePinModal').addEventListener('click', () => {
         const m = document.getElementById('adminPinModal');
@@ -2032,17 +2007,23 @@
         showToast('تم حفظ النصوص والإعدادات');
       });
 
-      // Admin PIN & Roles
-      document.getElementById('savePinBtn').addEventListener('click', () => {
-        const nextPin = document.getElementById('newPinInput').value.trim();
-        if (nextPin.length < 4) {
-          showToast('الرمز يجب أن يكون 4 أرقام على الأقل');
+      // Admin Credentials & Roles
+      document.getElementById('saveAdminCredentialsBtn').addEventListener('click', () => {
+        const nextUsername = document.getElementById('newAdminUsernameInput').value.trim();
+        const nextPassword = document.getElementById('newAdminPasswordInput').value.trim();
+        if (nextUsername.length < 3) {
+          showToast('اسم المستخدم يجب أن يكون 3 أحرف على الأقل');
           return;
         }
-        state.pin = nextPin;
+        if (nextPassword && nextPassword.length < 6) {
+          showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+          return;
+        }
+        state.adminUsername = nextUsername;
+        if (nextPassword) state.adminPassword = nextPassword;
         saveState();
-        document.getElementById('newPinInput').value = '';
-        showToast('تم تحديث رمز الدخول');
+        document.getElementById('newAdminPasswordInput').value = '';
+        showToast('تم تحديث اسم المستخدم وكلمة المرور');
       });
 
       document.getElementById('addStaffBtn').addEventListener('click', () => {
