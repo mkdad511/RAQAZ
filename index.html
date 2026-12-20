@@ -622,7 +622,8 @@
 
       <!-- Admin Tabs -->
       <div class="px-4 sm:px-6 py-3 border-b border-white/10 flex gap-2 overflow-x-auto text-xs sm:text-sm shrink-0">
-        <button data-admin-tab="products" class="admin-tab-btn btn-primary px-5 py-2 whitespace-nowrap">المنتجات والوسائط</button>
+        <button data-admin-tab="analytics" class="admin-tab-btn btn-primary px-5 py-2 whitespace-nowrap">الإحصائيات</button>
+        <button data-admin-tab="products" class="admin-tab-btn btn-glass px-5 py-2 whitespace-nowrap">المنتجات والوسائط</button>
         <button data-admin-tab="categories" class="admin-tab-btn btn-glass px-5 py-2 whitespace-nowrap">التصنيفات</button>
         <button data-admin-tab="copy" class="admin-tab-btn btn-glass px-5 py-2 whitespace-nowrap">النصوص والغلاف</button>
         <button data-admin-tab="settings" class="admin-tab-btn btn-glass px-5 py-2 whitespace-nowrap">الأمان والأدوار والطلبات</button>
@@ -630,8 +631,46 @@
 
       <!-- Admin Body -->
       <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+        <!-- Tab 0: Analytics -->
+        <section id="admin-tab-analytics" class="admin-tab-section space-y-5">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">عدد الزيارات</p>
+              <p id="statVisits" class="text-2xl sm:text-3xl font-bold font-brand">0</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">إجمالي الطلبات</p>
+              <p id="statOrders" class="text-2xl sm:text-3xl font-bold font-brand">0</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">الطلبات المنفذة</p>
+              <p id="statCompleted" class="text-2xl sm:text-3xl font-bold font-brand">0</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">قيد المعالجة</p>
+              <p id="statProcessing" class="text-2xl sm:text-3xl font-bold font-brand">0</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">الطلبات المرفوضة</p>
+              <p id="statRejected" class="text-2xl sm:text-3xl font-bold font-brand">0</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">مبيعات اليوم</p>
+              <p id="statSalesToday" class="text-2xl sm:text-3xl font-bold font-brand">$0.00</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">مبيعات الشهر</p>
+              <p id="statSalesMonth" class="text-2xl sm:text-3xl font-bold font-brand">$0.00</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-1">
+              <p class="text-xs text-zinc-400">مبيعات السنة</p>
+              <p id="statSalesYear" class="text-2xl sm:text-3xl font-bold font-brand">$0.00</p>
+            </div>
+          </div>
+        </section>
+
         <!-- Tab 1: Products & Media -->
-        <section id="admin-tab-products" class="admin-tab-section space-y-6">
+        <section id="admin-tab-products" class="admin-tab-section hidden space-y-6">
           <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
             <div class="flex items-center justify-between">
               <h4 id="prodFormTitle" class="font-bold text-base">إضافة منتج جديد</h4>
@@ -804,6 +843,7 @@
       const defaultState = {
         adminUsername: 'admin',
         adminPassword: 'RAQAZ123',
+        analytics: { visits: 0 },
         theme: 'dark',
         showAnnouncement: true,
         showFooterTiktok: false,
@@ -943,10 +983,16 @@
             showFooterTiktok: parsed.showFooterTiktok === true,
             showFooterWhatsapp: parsed.showFooterWhatsapp === true,
             copy: { ...defaultState.copy, ...(parsed.copy || {}) },
+            analytics: { ...defaultState.analytics, ...(parsed.analytics || {}) },
             categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...defaultState.categories],
             products: Array.isArray(parsed.products) ? parsed.products : [...defaultState.products],
             cart: Array.isArray(parsed.cart) ? parsed.cart : [],
-            orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+            orders: (Array.isArray(parsed.orders) ? parsed.orders : []).map((order) => ({
+              ...order,
+              status: ['completed', 'processing', 'rejected'].includes(order.status) ? order.status : 'processing',
+              createdAt: order.createdAt || null,
+              date: order.date || ''
+            })),
             staff: Array.isArray(parsed.staff) && parsed.staff.length ? parsed.staff : [...defaultState.staff]
           };
         } catch (err) {
@@ -1547,7 +1593,7 @@
           <div class="glass-panel rounded-2xl p-4 space-y-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="font-bold text-sm font-brand">${escapeHtml(o.id)}</span>
-              <span class="px-3 py-0.5 rounded-full text-[11px] bg-white/10 border border-white/20">قيد المعالجة</span>
+              <span class="px-3 py-0.5 rounded-full text-[11px] bg-white/10 border border-white/20">${o.status === 'completed' ? 'منفذ' : o.status === 'rejected' ? 'مرفوض' : 'قيد المعالجة'}</span>
             </div>
             <p class="text-xs text-zinc-400">${escapeHtml(o.date)} · ${escapeHtml(o.customer)} · ${escapeHtml(o.phone)}</p>
             <p class="text-xs text-zinc-200">${escapeHtml((o.items || []).join(' ، '))}</p>
@@ -1572,6 +1618,7 @@
         loadAdminCopyInputs();
         renderAdminStaff();
         renderAdminOrders();
+        renderDashboard();
         document.getElementById('newAdminUsernameInput').value = state.adminUsername || 'admin';
         document.getElementById('newAdminPasswordInput').value = '';
         const m = document.getElementById('adminPanelModal');
@@ -1702,6 +1749,50 @@
         });
       }
 
+      function getOrderDate(order) {
+        if (order.createdAt) {
+          const parsed = new Date(order.createdAt);
+          if (!Number.isNaN(parsed.getTime())) return parsed;
+        }
+        if (order.date) {
+          const parsed = new Date(order.date);
+          if (!Number.isNaN(parsed.getTime())) return parsed;
+        }
+        return null;
+      }
+
+      function renderDashboard() {
+        const now = new Date();
+        const completedOrders = state.orders.filter((order) => order.status === 'completed');
+        const processingOrders = state.orders.filter((order) => (order.status || 'processing') === 'processing');
+        const rejectedOrders = state.orders.filter((order) => order.status === 'rejected');
+
+        const salesToday = completedOrders.reduce((sum, order) => {
+          const date = getOrderDate(order);
+          return sum + (date && date.getFullYear() === now.getFullYear() &&
+            date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+            ? Number(order.total) || 0 : 0);
+        }, 0);
+        const salesMonth = completedOrders.reduce((sum, order) => {
+          const date = getOrderDate(order);
+          return sum + (date && date.getFullYear() === now.getFullYear() &&
+            date.getMonth() === now.getMonth() ? Number(order.total) || 0 : 0);
+        }, 0);
+        const salesYear = completedOrders.reduce((sum, order) => {
+          const date = getOrderDate(order);
+          return sum + (date && date.getFullYear() === now.getFullYear() ? Number(order.total) || 0 : 0);
+        }, 0);
+
+        document.getElementById('statVisits').textContent = String(state.analytics?.visits || 0);
+        document.getElementById('statOrders').textContent = String(state.orders.length);
+        document.getElementById('statCompleted').textContent = String(completedOrders.length);
+        document.getElementById('statProcessing').textContent = String(processingOrders.length);
+        document.getElementById('statRejected').textContent = String(rejectedOrders.length);
+        document.getElementById('statSalesToday').textContent = `$${salesToday.toFixed(2)}`;
+        document.getElementById('statSalesMonth').textContent = `$${salesMonth.toFixed(2)}`;
+        document.getElementById('statSalesYear').textContent = `$${salesYear.toFixed(2)}`;
+      }
+
       function renderAdminOrders() {
         const wrap = document.getElementById('adminOrdersList');
         if (!wrap) return;
@@ -1717,8 +1808,25 @@
             </div>
             <p class="text-zinc-400">${escapeHtml(o.customer)} · ${escapeHtml(o.phone)} · ${escapeHtml(o.address)}</p>
             <p class="text-zinc-200">${escapeHtml((o.items || []).join(' ، '))}</p>
+            <select data-order-status="${escapeHtml(o.id)}" class="glass-input w-full mt-2 px-3 py-2 text-xs">
+              <option value="processing" ${o.status === 'processing' ? 'selected' : ''}>قيد المعالجة</option>
+              <option value="completed" ${o.status === 'completed' ? 'selected' : ''}>منفذ</option>
+              <option value="rejected" ${o.status === 'rejected' ? 'selected' : ''}>مرفوض</option>
+            </select>
           </div>
         `).join('');
+
+        wrap.querySelectorAll('[data-order-status]').forEach((select) => {
+          select.addEventListener('change', () => {
+            const order = state.orders.find((o) => o.id === select.dataset.orderStatus);
+            if (!order) return;
+            order.status = select.value;
+            saveState();
+            renderDashboard();
+            renderAdminOrders();
+            showToast('تم تحديث حالة الطلب');
+          });
+        });
       }
 
       // Wire Global Events
@@ -1776,6 +1884,8 @@
         state.orders.unshift({
           id: orderId,
           date: new Date().toLocaleDateString('ar'),
+          createdAt: new Date().toISOString(),
+          status: 'processing',
           customer: name,
           phone,
           address,
@@ -2047,6 +2157,12 @@
 
       // Boot Storefront
       document.getElementById('yearSpan').textContent = new Date().getFullYear();
+      if (!sessionStorage.getItem('raqaz_visit_counted')) {
+        state.analytics = state.analytics || { visits: 0 };
+        state.analytics.visits = (Number(state.analytics.visits) || 0) + 1;
+        sessionStorage.setItem('raqaz_visit_counted', '1');
+        saveState();
+      }
       applyTheme(state.theme);
       applyStoreCopy();
       renderCategories();
