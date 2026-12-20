@@ -502,9 +502,6 @@
           <button type="button" data-open-info="contact" class="btn-glass w-full px-4 py-3 text-sm flex items-center justify-between">
             <span>تواصل معنا</span><span>‹</span>
           </button>
-          <button type="button" id="sidebarWhatsappBtn" class="btn-primary w-full px-4 py-3 text-sm flex items-center justify-center gap-2 mt-2">
-            <span>الدعم عبر واتساب</span>
-          </button>
         </div>
 
         <div class="space-y-2.5">
@@ -889,6 +886,39 @@
         return match ? Number(match[0]) : fallback;
       }
 
+      function recommendSize(sizes, weight, height) {
+        if (!Array.isArray(sizes) || !sizes.length) return 'M';
+        const meter = Math.max(1, height) / 100;
+        const bmi = weight / (meter * meter);
+        let rank;
+        if (bmi < 18.5 || weight < 55) rank = 0;
+        else if (bmi < 21.5 || weight < 65) rank = 1;
+        else if (bmi < 24.5 || weight < 75) rank = 2;
+        else if (bmi < 27.5 || weight < 85) rank = 3;
+        else if (bmi < 30.5 || weight < 95) rank = 4;
+        else rank = 5;
+
+        const rankNames = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+        const exact = sizes.find((size) => size.trim().toUpperCase() === rankNames[rank]);
+        if (exact) return exact;
+
+        const rankedSizes = sizes.map((size) => {
+          const name = size.trim().toUpperCase();
+          const knownRank = rankNames.indexOf(name);
+          return knownRank >= 0 ? knownRank : Math.round((sizes.indexOf(size) / Math.max(1, sizes.length - 1)) * 5);
+        });
+        let closestIndex = 0;
+        let closestDistance = Infinity;
+        rankedSizes.forEach((availableRank, index) => {
+          const distance = Math.abs(availableRank - rank);
+          if (distance < closestDistance) {
+            closestDistance = distance;
+            closestIndex = index;
+          }
+        });
+        return sizes[closestIndex];
+      }
+
       // Safe localStorage load/save
       function loadState() {
         try {
@@ -1092,15 +1122,20 @@
         // Sidebar Social Links
         const socials = document.getElementById('sidebarSocials');
         if (socials) {
-          const waPhone = (c.whatsapp || '').replace(/\D/g, '');
           const list = [
-            { name: 'Instagram', url: c.instagram || '#' },
-            { name: 'Facebook', url: c.facebook || '#' },
-            { name: 'TikTok', url: c.tiktok || '#' },
-            { name: 'WhatsApp', url: waPhone ? `https://wa.me/${waPhone}` : '#' }
+            {
+              name: 'Instagram',
+              url: c.instagram || '#',
+              icon: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>'
+            },
+            {
+              name: 'Facebook',
+              url: c.facebook || '#',
+              icon: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M14 8.5V6.8c0-.7.5-1.3 1.2-1.3H17V2h-2.8C11.3 2 9.5 3.9 9.5 6.2v2.3H7v3.8h2.5V22h4.5v-9.7H17l.6-3.8H14z"/></svg>'
+            }
           ];
           socials.innerHTML = list.map((s) =>
-            `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="btn-glass px-3 py-2 text-xs text-center">${escapeHtml(s.name)}</a>`
+            `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="btn-glass px-3 py-2 text-xs flex items-center justify-center gap-2">${s.icon}<span>${escapeHtml(s.name)}</span></a>`
           ).join('');
         }
 
@@ -1153,7 +1188,12 @@
           ` : '';
           const sizes = p.sizes && p.sizes.length ? p.sizes : ['S', 'M', 'L', 'XL'];
           if (!cardSelections[p.id]) {
-            cardSelections[p.id] = { size: sizes[0], weight: 70, height: 170 };
+            cardSelections[p.id] = {
+              size: recommendSize(sizes, 70, 170),
+              weight: 70,
+              height: 170,
+              manualSize: false
+            };
           }
           const selection = cardSelections[p.id];
           const sizeIndex = Math.max(0, sizes.indexOf(selection.size));
@@ -1243,7 +1283,7 @@
             const prod = state.products.find((x) => x.id === id);
             const sizes = prod && prod.sizes && prod.sizes.length ? prod.sizes : ['S', 'M', 'L', 'XL'];
             const value = sizes[Number(range.value)] || sizes[0];
-            cardSelections[id] = { ...cardSelections[id], size: value };
+            cardSelections[id] = { ...cardSelections[id], size: value, manualSize: true };
             const label = document.getElementById(`cardSizeValue-${id}`);
             if (label) label.textContent = value;
           });
@@ -1257,6 +1297,16 @@
             cardSelections[id] = { ...cardSelections[id], height: value };
             const label = document.getElementById(`cardHeightValue-${id}`);
             if (label) label.textContent = `${value} سم`;
+            if (!cardSelections[id].manualSize) {
+              const prod = state.products.find((x) => x.id === id);
+              const sizes = prod && prod.sizes && prod.sizes.length ? prod.sizes : ['S', 'M', 'L', 'XL'];
+              const recommended = recommendSize(sizes, cardSelections[id].weight || 70, value);
+              cardSelections[id].size = recommended;
+              const sizeLabel = document.getElementById(`cardSizeValue-${id}`);
+              const sizeRange = document.querySelector(`[data-card-size="${CSS.escape(id)}"]`);
+              if (sizeLabel) sizeLabel.textContent = recommended;
+              if (sizeRange) sizeRange.value = String(Math.max(0, sizes.indexOf(recommended)));
+            }
           });
         });
 
@@ -1268,6 +1318,16 @@
             cardSelections[id] = { ...cardSelections[id], weight: value };
             const label = document.getElementById(`cardWeightValue-${id}`);
             if (label) label.textContent = `${value} كغ`;
+            if (!cardSelections[id].manualSize) {
+              const prod = state.products.find((x) => x.id === id);
+              const sizes = prod && prod.sizes && prod.sizes.length ? prod.sizes : ['S', 'M', 'L', 'XL'];
+              const recommended = recommendSize(sizes, value, cardSelections[id].height || 170);
+              cardSelections[id].size = recommended;
+              const sizeLabel = document.getElementById(`cardSizeValue-${id}`);
+              const sizeRange = document.querySelector(`[data-card-size="${CSS.escape(id)}"]`);
+              if (sizeLabel) sizeLabel.textContent = recommended;
+              if (sizeRange) sizeRange.value = String(Math.max(0, sizes.indexOf(recommended)));
+            }
           });
         });
       }
@@ -1281,6 +1341,15 @@
           ? product.media
           : [{ type: 'image', url: 'https://placehold.co/800x1000/111114/ffffff?text=RAQAZ' }];
         let activeSlide = 0;
+        const sizesForRecommendation = product.sizes && product.sizes.length ? product.sizes : ['S', 'M', 'L', 'XL'];
+        if (!cardSelections[productId]) {
+          cardSelections[productId] = {
+            size: recommendSize(sizesForRecommendation, 70, 170),
+            weight: 70,
+            height: 170,
+            manualSize: false
+          };
+        }
         const cardSelection = cardSelections[productId] || {};
         let selectedSize = cardSelection.size || (product.sizes && product.sizes[0]) || 'M';
         let selectedColor = (product.colors && product.colors[0]) || 'أسود';
@@ -1319,7 +1388,10 @@
 
               <div class="space-y-4">
                 <div class="space-y-2">
-                  <p class="text-xs font-semibold text-zinc-400">اختر المقاس:</p>
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-xs font-semibold text-zinc-400">اختر المقاس:</p>
+                    <p class="text-xs text-zinc-300">المقاس المناسب: <span id="modalSizeRecommendation" class="font-bold text-white">${escapeHtml(selectedSize)}</span></p>
+                  </div>
                   <div class="flex flex-wrap gap-2">
                     ${(product.sizes || ['S', 'M', 'L', 'XL']).map((sz) => `
                       <button type="button" data-size-pick="${escapeHtml(sz)}" class="${selectedSize === sz ? 'btn-primary' : 'btn-glass'} min-w-[3.2rem] px-4 py-2 text-xs sm:text-sm">${escapeHtml(sz)}</button>
@@ -1376,20 +1448,44 @@
             d.onclick = () => { activeSlide = Number(d.dataset.slideDot); draw(); };
           });
           content.querySelectorAll('[data-size-pick]').forEach((btn) => {
-            btn.onclick = () => { selectedSize = btn.dataset.sizePick; draw(); };
+            btn.onclick = () => {
+              selectedSize = btn.dataset.sizePick;
+              cardSelections[productId] = { ...cardSelections[productId], size: selectedSize, manualSize: true };
+              draw();
+            };
           });
           content.querySelectorAll('[data-color-pick]').forEach((btn) => {
             btn.onclick = () => { selectedColor = btn.dataset.colorPick; draw(); };
           });
           const weightRange = document.getElementById('modalWeightRange');
           const heightRange = document.getElementById('modalHeightRange');
+          const syncRecommendation = () => {
+            const sizes = product.sizes && product.sizes.length ? product.sizes : ['S', 'M', 'L', 'XL'];
+            if (!cardSelections[productId].manualSize) {
+              selectedSize = recommendSize(sizes, selectedWeight, selectedHeight);
+              cardSelections[productId].size = selectedSize;
+              const recommendation = document.getElementById('modalSizeRecommendation');
+              if (recommendation) recommendation.textContent = selectedSize;
+              content.querySelectorAll('[data-size-pick]').forEach((btn) => {
+                btn.className = `${selectedSize === btn.dataset.sizePick ? 'btn-primary' : 'btn-glass'} min-w-[3.2rem] px-4 py-2 text-xs sm:text-sm`;
+              });
+              const cardSizeRange = document.querySelector(`[data-card-size="${CSS.escape(productId)}"]`);
+              const cardSizeLabel = document.getElementById(`cardSizeValue-${productId}`);
+              if (cardSizeRange) cardSizeRange.value = String(Math.max(0, sizes.indexOf(selectedSize)));
+              if (cardSizeLabel) cardSizeLabel.textContent = selectedSize;
+            }
+          };
           if (weightRange) weightRange.oninput = () => {
             selectedWeight = Number(weightRange.value);
             document.getElementById('modalWeightValue').textContent = `${selectedWeight} كغ`;
+            cardSelections[productId] = { ...cardSelections[productId], weight: selectedWeight };
+            syncRecommendation();
           };
           if (heightRange) heightRange.oninput = () => {
             selectedHeight = Number(heightRange.value);
             document.getElementById('modalHeightValue').textContent = `${selectedHeight} سم`;
+            cardSelections[productId] = { ...cardSelections[productId], height: selectedHeight };
+            syncRecommendation();
           };
           document.getElementById('modalAddToCartBtn').onclick = () => {
             addToCart(product, {
@@ -1843,11 +1939,6 @@
         document.getElementById('infoModal').classList.remove('flex');
       });
 
-      document.getElementById('sidebarWhatsappBtn').addEventListener('click', () => {
-        const wa = (state.copy.whatsapp || '').replace(/\D/g, '');
-        const supportMsg = 'مرحبا، لدي مشكلة أرجو حلها أو لدي استفسار';
-        if (wa) window.open(`https://wa.me/${wa}?text=${encodeURIComponent(supportMsg)}`, '_blank', 'noopener,noreferrer');
-      });
 
       document.querySelectorAll('[data-theme-pick]').forEach((btn) => {
         btn.addEventListener('click', () => {
