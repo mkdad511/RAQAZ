@@ -103,6 +103,20 @@
       }
     }
 
+    #productsGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.875rem;
+    }
+    .product-media {
+      aspect-ratio: 1 / 1;
+    }
+    @media (min-width: 640px) {
+      #productsGrid {
+        gap: 1.5rem;
+      }
+    }
+
     /* High-Contrast Pill Buttons */
     .btn-primary {
       background: #ffffff;
@@ -1148,7 +1162,7 @@
 
           return `
             <article class="product-card overflow-hidden flex flex-col">
-              <div class="relative aspect-square bg-zinc-950 overflow-hidden cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
+              <div class="product-media relative aspect-square bg-zinc-950 overflow-hidden cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
                 ${mediaEl}
                 ${controls}
                 <span class="absolute top-3 right-3 px-3 py-1 rounded-full text-[11px] font-semibold bg-black/70 border border-white/20 backdrop-blur">${escapeHtml(p.category)}</span>
