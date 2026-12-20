@@ -81,6 +81,20 @@
         0 24px 48px -14px rgba(0, 0, 0, 0.95);
     }
 
+    #productsGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.875rem;
+    }
+    .product-media {
+      aspect-ratio: 1 / 1;
+    }
+    @media (min-width: 640px) {
+      #productsGrid {
+        gap: 1.5rem;
+      }
+    }
+
     /* High-Contrast Pill Buttons */
     .btn-primary {
       background: #ffffff;
@@ -436,7 +450,7 @@
         <div id="categoryFilters" class="flex flex-wrap items-center gap-2"></div>
       </div>
 
-      div id="productsGrid" class="grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6"></div>
+      <div id="productsGrid" class="grid grid-cols-2 gap-3.5 sm:gap-6"></div>
     </section>
   </main>
 
@@ -1112,12 +1126,12 @@
 
           return `
             <article class="product-card overflow-hidden flex flex-col">
-              <div class="relative aspect-[4/5] bg-zinc-950 overflow-hidden cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
+              <div class="product-media relative aspect-square bg-zinc-950 overflow-hidden cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
                 ${mediaEl}
                 ${controls}
                 <span class="absolute top-3 right-3 px-3 py-1 rounded-full text-[11px] font-semibold bg-black/70 border border-white/20 backdrop-blur">${escapeHtml(p.category)}</span>
               </div>
-              <div class="p-5 flex-1 flex flex-col justify-between gap-3">
+              <div class="p-3 sm:p-5 flex-1 flex flex-col justify-between gap-3">
                 <div class="cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
                   <h3 class="text-lg font-bold text-white">${escapeHtml(p.name)}</h3>
                   <p class="text-xs text-zinc-400 mt-1 line-clamp-2">${escapeHtml(p.description || '')}</p>
@@ -1177,6 +1191,12 @@
         let selectedColor = (product.colors && product.colors[0]) || 'أسود';
         let selectedWeight = (product.weights && product.weights[0]) || '70-80kg';
         let selectedHeight = (product.heights && product.heights[0]) || '173-180cm';
+        const weightOptions = product.weights && product.weights.length
+          ? product.weights
+          : ['50-60kg', '60-70kg', '70-80kg', '80-95kg', '95kg+'];
+        const heightOptions = product.heights && product.heights.length
+          ? product.heights
+          : ['160-168cm', '169-176cm', '177-185cm', '186cm+'];
 
         const modal = document.getElementById('productModal');
         const content = document.getElementById('productModalContent');
@@ -1229,20 +1249,12 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div class="space-y-1.5">
-                    <label for="modalWeightSelect" class="text-xs font-semibold text-zinc-400">الوزن:</label>
-                    <select id="modalWeightSelect" class="glass-input w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-full">
-                      ${(product.weights && product.weights.length ? product.weights : ['50-60kg', '60-70kg', '70-80kg', '80-95kg', '95kg+']).map((w) => `
-                        <option value="${escapeHtml(w)}" ${selectedWeight === w ? 'selected' : ''}>${escapeHtml(w)}</option>
-                      `).join('')}
-                    </select>
+                    <label for="modalWeightSlider" class="text-xs font-semibold text-zinc-400">الوزن: <output id="modalWeightValue">${escapeHtml(selectedWeight)}</output></label>
+                    <input id="modalWeightSlider" type="range" min="0" max="${weightOptions.length - 1}" step="1" value="${Math.max(0, weightOptions.indexOf(selectedWeight))}" class="w-full accent-white" dir="ltr" />
                   </div>
                   <div class="space-y-1.5">
-                    <label for="modalHeightSelect" class="text-xs font-semibold text-zinc-400">الطول:</label>
-                    <select id="modalHeightSelect" class="glass-input w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-full">
-                      ${(product.heights && product.heights.length ? product.heights : ['160-168cm', '169-176cm', '177-185cm', '186cm+']).map((h) => `
-                        <option value="${escapeHtml(h)}" ${selectedHeight === h ? 'selected' : ''}>${escapeHtml(h)}</option>
-                      `).join('')}
-                    </select>
+                    <label for="modalHeightSlider" class="text-xs font-semibold text-zinc-400">الطول: <output id="modalHeightValue">${escapeHtml(selectedHeight)}</output></label>
+                    <input id="modalHeightSlider" type="range" min="0" max="${heightOptions.length - 1}" step="1" value="${Math.max(0, heightOptions.indexOf(selectedHeight))}" class="w-full accent-white" dir="ltr" />
                   </div>
                 </div>
               </div>
@@ -1274,10 +1286,16 @@
           content.querySelectorAll('[data-color-pick]').forEach((btn) => {
             btn.onclick = () => { selectedColor = btn.dataset.colorPick; draw(); };
           });
-          const wSel = document.getElementById('modalWeightSelect');
-          const hSel = document.getElementById('modalHeightSelect');
-          if (wSel) wSel.onchange = () => { selectedWeight = wSel.value; };
-          if (hSel) hSel.onchange = () => { selectedHeight = hSel.value; };
+          const wSlider = document.getElementById('modalWeightSlider');
+          const hSlider = document.getElementById('modalHeightSlider');
+          if (wSlider) wSlider.oninput = () => {
+            selectedWeight = weightOptions[Number(wSlider.value)];
+            document.getElementById('modalWeightValue').textContent = selectedWeight;
+          };
+          if (hSlider) hSlider.oninput = () => {
+            selectedHeight = heightOptions[Number(hSlider.value)];
+            document.getElementById('modalHeightValue').textContent = selectedHeight;
+          };
           document.getElementById('modalAddToCartBtn').onclick = () => {
             addToCart(product, {
               size: selectedSize,
