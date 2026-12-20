@@ -681,12 +681,19 @@
               <input id="prodName" type="text" placeholder="اسم المنتج" class="glass-input px-3.5 py-2.5 text-sm" />
               <select id="prodCategory" class="glass-input px-3.5 py-2.5 text-sm"></select>
               <input id="prodPrice" type="number" min="0" step="0.01" placeholder="السعر ($)" class="glass-input px-3.5 py-2.5 text-sm" />
-              <input id="prodSizes" type="text" value="S, M, L, XL" placeholder="المقاسات (S, M, L)" class="glass-input px-3.5 py-2.5 text-sm" />
+              <input id="prodSizes" type="text" value="S, M, L, XL, XXL" placeholder="المقاسات (S, M, L)" class="glass-input px-3.5 py-2.5 text-sm" />
           </div>
           <div class="grid sm:grid-cols-3 gap-3">
             <input id="prodColors" type="text" value="أسود, رمادي" placeholder="الألوان (مثال: أسود, أبيض)" class="glass-input px-3.5 py-2.5 text-sm" />
             <input id="prodWeights" type="text" value="60-70kg, 70-80kg, 80-95kg" placeholder="الأوزان (مثال: 60-70kg, 70-80kg)" class="glass-input px-3.5 py-2.5 text-sm" />
             <input id="prodHeights" type="text" value="165-172cm, 173-180cm, 181-190cm" placeholder="الأطوال (مثال: 170-180cm)" class="glass-input px-3.5 py-2.5 text-sm" />
+          </div>
+          <div class="glass-panel rounded-xl p-3 space-y-3">
+            <div>
+              <h5 class="font-bold text-sm">كمية المخزون حسب المقاس واللون</h5>
+              <p class="text-[11px] text-zinc-400 mt-1">تظهر هذه البيانات للإدارة فقط ولا تظهر في واجهة الزبون.</p>
+            </div>
+            <div id="prodStockGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
           </div>
           <textarea id="prodDesc" rows="2" placeholder="وصف المنتج..." class="glass-input w-full px-3.5 py-2.5 text-sm"></textarea>
 
@@ -808,15 +815,26 @@
 
             <div class="glass-panel rounded-2xl p-5 space-y-4">
               <h4 class="font-bold text-base">الأدوار والصلاحيات (RBAC)</h4>
-              <div class="flex flex-col sm:flex-row gap-2">
-                <input id="newStaffName" type="text" placeholder="اسم المشرف" class="glass-input flex-1 px-3.5 py-2 text-sm" />
+              <div class="grid sm:grid-cols-2 gap-2">
+                <input id="newStaffName" type="text" placeholder="اسم المشرف" class="glass-input px-3.5 py-2 text-sm" />
+                <input id="newStaffUsername" type="text" autocomplete="username" placeholder="اسم مستخدم المشرف" class="glass-input px-3.5 py-2 text-sm" />
+                <input id="newStaffPassword" type="password" autocomplete="new-password" placeholder="كلمة مرور المشرف" class="glass-input px-3.5 py-2 text-sm" />
                 <select id="newStaffRole" class="glass-input px-3.5 py-2 text-sm">
-                  <option value="Owner">Owner</option>
-                  <option value="Editor">Editor</option>
-                  <option value="Order Manager">Order Manager</option>
+                  <option value="Owner">Owner - صلاحيات كاملة</option>
+                  <option value="Editor">Editor - منتجات ومحتوى</option>
+                  <option value="Order Manager">Order Manager - طلبات وإحصائيات</option>
+                  <option value="Custom">Custom - صلاحيات مخصصة</option>
                 </select>
-                <button id="addStaffBtn" type="button" class="btn-primary px-5 py-2 text-sm">إضافة</button>
               </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <label class="flex items-center gap-2"><input id="permAnalytics" type="checkbox" checked /> الإحصائيات</label>
+                <label class="flex items-center gap-2"><input id="permProducts" type="checkbox" checked /> المنتجات والمخزون</label>
+                <label class="flex items-center gap-2"><input id="permCategories" type="checkbox" /> التصنيفات</label>
+                <label class="flex items-center gap-2"><input id="permCopy" type="checkbox" /> النصوص والغلاف</label>
+                <label class="flex items-center gap-2"><input id="permOrders" type="checkbox" checked /> الطلبات</label>
+                <label class="flex items-center gap-2"><input id="permSettings" type="checkbox" /> إعدادات الدخول</label>
+              </div>
+              <button id="addStaffBtn" type="button" class="btn-primary w-full px-5 py-2 text-sm">إنشاء حساب مشرف</button>
               <div id="adminStaffList" class="space-y-2 pt-1"></div>
             </div>
           </div>
@@ -914,7 +932,14 @@
         cart: [],
         orders: [],
         staff: [
-          { id: 'st-1', name: 'المدير العام', role: 'Owner' }
+          {
+            id: 'st-1',
+            name: 'المدير العام',
+            username: 'manager',
+            password: 'RAQAZ123',
+            role: 'Owner',
+            permissions: { analytics: true, products: true, categories: true, copy: true, orders: true, settings: true }
+          }
         ]
       };
 
@@ -922,6 +947,7 @@
       let draftMedia = [];
       let mediaUrlCache = new Map();
       let cardSelections = {};
+      let currentAdmin = null;
 
       function parseNumericValue(value, fallback) {
         const match = String(value || '').match(/-?\d+(?:\.\d+)?/);
@@ -993,7 +1019,14 @@
               createdAt: order.createdAt || null,
               date: order.date || ''
             })),
-            staff: Array.isArray(parsed.staff) && parsed.staff.length ? parsed.staff : [...defaultState.staff]
+            staff: (Array.isArray(parsed.staff) && parsed.staff.length
+              ? parsed.staff
+              : [...defaultState.staff]).map((staff) => ({
+                ...staff,
+                username: staff.username || staff.name || 'manager',
+                password: staff.password || 'RAQAZ123',
+                permissions: staff.permissions || { analytics: true, products: true, categories: true, copy: true, orders: true, settings: true }
+              }))
           };
         } catch (err) {
           console.warn('localStorage load failed, using defaults:', err);
@@ -1473,6 +1506,15 @@
         const color = v.color || 'أسود';
         const weight = v.weight || '70-80kg';
         const height = v.height || '173-180cm';
+        const key = stockKey(size, color);
+        if (product.stock && typeof product.stock === 'object') {
+          const available = Math.max(0, Number(product.stock[key]) || 0);
+          if (available <= 0) {
+            showToast(`المقاس ${size} واللون ${color} غير متوفر حالياً`);
+            return;
+          }
+          product.stock[key] = available - 1;
+        }
 
         const existing = state.cart.find((i) =>
           i.id === product.id && i.size === size && i.color === color && i.weight === weight && i.height === height
@@ -1485,6 +1527,17 @@
         saveState();
         renderCart();
         showToast('تمت الإضافة إلى السلة');
+      }
+
+      function adjustVariantStock(productId, size, color, delta) {
+        const product = state.products.find((p) => p.id === productId);
+        if (!product || !product.stock) return true;
+        const key = stockKey(size, color);
+        const current = Math.max(0, Number(product.stock[key]) || 0);
+        if (delta > 0 && current <= 0) return false;
+        product.stock[key] = Math.max(0, current + (delta > 0 ? -1 : 1));
+        saveState();
+        return true;
       }
 
       function renderCart() {
@@ -1516,6 +1569,8 @@
         list.querySelectorAll('[data-cart-dec]').forEach((btn) => {
           btn.onclick = () => {
             const idx = Number(btn.dataset.cartDec);
+            const item = state.cart[idx];
+            adjustVariantStock(item.id, item.size, item.color, -1);
             state.cart[idx].qty -= 1;
             if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
             saveState();
@@ -1524,7 +1579,12 @@
         });
         list.querySelectorAll('[data-cart-inc]').forEach((btn) => {
           btn.onclick = () => {
-            state.cart[Number(btn.dataset.cartInc)].qty += 1;
+            const item = state.cart[Number(btn.dataset.cartInc)];
+            if (!adjustVariantStock(item.id, item.size, item.color, 1)) {
+              showToast(`المقاس ${item.size} واللون ${item.color} نفد`);
+              return;
+            }
+            item.qty += 1;
             saveState();
             renderCart();
           };
@@ -1619,11 +1679,32 @@
         renderAdminStaff();
         renderAdminOrders();
         renderDashboard();
+        renderStockEditor();
         document.getElementById('newAdminUsernameInput').value = state.adminUsername || 'admin';
         document.getElementById('newAdminPasswordInput').value = '';
+        applyAdminPermissions();
         const m = document.getElementById('adminPanelModal');
         m.classList.remove('hidden');
         m.classList.add('flex');
+      }
+
+      function applyAdminPermissions() {
+        if (!currentAdmin) return;
+        const permissions = currentAdmin.permissions || {};
+        const tabPermissions = {
+          analytics: permissions.analytics,
+          products: permissions.products,
+          categories: permissions.categories,
+          copy: permissions.copy,
+          settings: permissions.orders || permissions.settings
+        };
+        document.querySelectorAll('[data-admin-tab]').forEach((tab) => {
+          const allowed = tabPermissions[tab.dataset.adminTab] === true;
+          tab.classList.toggle('hidden', !allowed);
+        });
+        const firstVisibleTab = [...document.querySelectorAll('[data-admin-tab]')]
+          .find((tab) => !tab.classList.contains('hidden'));
+        if (firstVisibleTab) firstVisibleTab.click();
       }
 
       function renderDraftMediaPreview() {
@@ -1655,6 +1736,41 @@
         document.getElementById('prodDesc').value = '';
         draftMedia = [];
         renderDraftMediaPreview();
+        renderStockEditor();
+      }
+
+      function stockKey(size, color) {
+        return `${size}||${color}`;
+      }
+
+      function renderStockEditor(existingStock) {
+        const wrap = document.getElementById('prodStockGrid');
+        if (!wrap) return;
+        const sizes = document.getElementById('prodSizes').value.split(',').map((v) => v.trim()).filter(Boolean);
+        const colors = document.getElementById('prodColors').value.split(',').map((v) => v.trim()).filter(Boolean);
+        const stock = existingStock && typeof existingStock === 'object' ? existingStock : {};
+        if (!sizes.length || !colors.length) {
+          wrap.innerHTML = '<p class="text-xs text-zinc-400">أدخل المقاسات والألوان لإدارة الكميات.</p>';
+          return;
+        }
+        wrap.innerHTML = sizes.flatMap((size) => colors.map((color) => {
+          const key = stockKey(size, color);
+          const qty = Math.max(0, Number(stock[key]) || 0);
+          return `
+            <label class="glass-panel rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 text-xs">
+              <span><strong>${escapeHtml(size)}</strong> — ${escapeHtml(color)}</span>
+              <input type="number" min="0" step="1" data-stock-key="${escapeHtml(key)}" value="${qty}" class="glass-input w-20 px-2 py-1.5 text-xs text-center" />
+            </label>
+          `;
+        })).join('');
+      }
+
+      function collectStock() {
+        const stock = {};
+        document.querySelectorAll('[data-stock-key]').forEach((input) => {
+          stock[input.dataset.stockKey] = Math.max(0, parseInt(input.value, 10) || 0);
+        });
+        return stock;
       }
 
       function renderAdminProducts() {
@@ -1668,6 +1784,12 @@
                 <span class="text-xs font-brand font-bold">$${Number(p.price).toFixed(2)}</span>
               </div>
               <p class="text-xs text-zinc-400 mt-1">${escapeHtml(p.category)} · ${(p.media || []).length} وسائط</p>
+              ${p.stock && typeof p.stock === 'object'
+                ? `<p class="text-[11px] text-zinc-400 mt-1">${Object.entries(p.stock).map(([key, qty]) => {
+                    const [size, color] = key.split('||');
+                    return `${escapeHtml(size)} / ${escapeHtml(color)}: ${Number(qty) || 0}`;
+                  }).join(' · ')}</p>`
+                : ''}
             </div>
             <div class="flex gap-2 pt-2">
               <button type="button" data-edit-prod="${escapeHtml(p.id)}" class="btn-glass flex-1 py-1.5 text-xs">تعديل</button>
@@ -1692,6 +1814,7 @@
             document.getElementById('prodDesc').value = p.description || '';
             draftMedia = structuredCloneSafe(p.media || []);
             renderDraftMediaPreview();
+            renderStockEditor(p.stock || {});
           };
         });
 
@@ -1731,9 +1854,9 @@
         const wrap = document.getElementById('adminStaffList');
         if (!wrap) return;
         wrap.innerHTML = state.staff.map((s) => `
-          <div class="flex items-center justify-between px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs">
-            <span><strong>${escapeHtml(s.name)}</strong> — <span class="text-zinc-400">${escapeHtml(s.role)}</span></span>
-            <button type="button" data-rm-staff="${escapeHtml(s.id)}" class="btn-danger px-3 py-1 text-[11px]">حذف</button>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+            <span><strong>${escapeHtml(s.name)}</strong> — <span class="text-zinc-400">${escapeHtml(s.role)}</span><br><span class="text-zinc-500">المستخدم: ${escapeHtml(s.username)}</span></span>
+            <button type="button" data-rm-staff="${escapeHtml(s.id)}" class="btn-danger px-3 py-1 text-[11px]">حذف الحساب</button>
           </div>
         `).join('');
         wrap.querySelectorAll('[data-rm-staff]').forEach((btn) => {
@@ -1932,8 +2055,15 @@
         const enteredUsername = document.getElementById('adminUsernameInput').value.trim();
         const enteredPassword = document.getElementById('adminPasswordInput').value.trim();
         const errEl = document.getElementById('adminPinError');
-        if (enteredUsername === String(state.adminUsername || 'admin') &&
-            enteredPassword === String(state.adminPassword || 'RAQAZ123')) {
+        const ownerMatch = enteredUsername === String(state.adminUsername || 'admin') &&
+          enteredPassword === String(state.adminPassword || 'RAQAZ123');
+        const staffMatch = state.staff.find((staff) =>
+          staff.username === enteredUsername && staff.password === enteredPassword
+        );
+        if (ownerMatch || staffMatch) {
+          currentAdmin = ownerMatch
+            ? { id: 'owner', name: 'المدير', role: 'Owner', permissions: { analytics: true, products: true, categories: true, copy: true, orders: true, settings: true } }
+            : staffMatch;
           errEl.classList.add('hidden');
           const pinModal = document.getElementById('adminPinModal');
           pinModal.classList.add('hidden');
@@ -2013,6 +2143,15 @@
 
       document.getElementById('resetProdFormBtn').addEventListener('click', resetProdForm);
 
+      ['prodSizes', 'prodColors'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', () => {
+          const existingStock = document.querySelectorAll('[data-stock-key]').length
+            ? collectStock()
+            : {};
+          renderStockEditor(existingStock);
+        });
+      });
+
       document.getElementById('saveProdBtn').addEventListener('click', () => {
         const name = document.getElementById('prodName').value.trim();
         const category = document.getElementById('prodCategory').value || state.categories[0] || 'عام';
@@ -2037,6 +2176,7 @@
           weights: weights.length ? weights : ['70-80kg'],
           heights: heights.length ? heights : ['173-180cm'],
           description,
+          stock: collectStock(),
           media: draftMedia.length ? [...draftMedia] : [{ type: 'image', url: 'https://placehold.co/800x1000/111114/ffffff?text=RAQAZ' }]
         };
         if (editId) {
@@ -2136,13 +2276,53 @@
         showToast('تم تحديث اسم المستخدم وكلمة المرور');
       });
 
+      document.getElementById('newStaffRole').addEventListener('change', (e) => {
+        const role = e.target.value;
+        const permissionIds = ['permAnalytics', 'permProducts', 'permCategories', 'permCopy', 'permOrders', 'permSettings'];
+        if (role === 'Custom') return;
+        const presets = {
+          Owner: [true, true, true, true, true, true],
+          Editor: [false, true, true, true, false, false],
+          'Order Manager': [true, false, false, false, true, false]
+        };
+        permissionIds.forEach((id, index) => {
+          document.getElementById(id).checked = (presets[role] || [false, false, false, false, false, false])[index];
+        });
+      });
+
       document.getElementById('addStaffBtn').addEventListener('click', () => {
         const name = document.getElementById('newStaffName').value.trim();
+        const username = document.getElementById('newStaffUsername').value.trim();
+        const password = document.getElementById('newStaffPassword').value.trim();
         const role = document.getElementById('newStaffRole').value;
-        if (!name) return;
-        state.staff.push({ id: 'st-' + Date.now(), name, role });
+        if (name.length < 2 || username.length < 3 || password.length < 6) {
+          showToast('أدخل اسمًا واسم مستخدم 3 أحرف وكلمة مرور 6 أحرف');
+          return;
+        }
+        if (state.staff.some((staff) => staff.username === username) ||
+            username === (state.adminUsername || 'admin')) {
+          showToast('اسم المستخدم مستخدم بالفعل');
+          return;
+        }
+        const preset = role === 'Owner'
+          ? { analytics: true, products: true, categories: true, copy: true, orders: true, settings: true }
+          : role === 'Editor'
+            ? { analytics: false, products: true, categories: true, copy: true, orders: false, settings: false }
+            : role === 'Order Manager'
+              ? { analytics: true, products: false, categories: false, copy: false, orders: true, settings: false }
+              : {
+                  analytics: document.getElementById('permAnalytics').checked,
+                  products: document.getElementById('permProducts').checked,
+                  categories: document.getElementById('permCategories').checked,
+                  copy: document.getElementById('permCopy').checked,
+                  orders: document.getElementById('permOrders').checked,
+                  settings: document.getElementById('permSettings').checked
+                };
+        state.staff.push({ id: 'st-' + Date.now(), name, username, password, role, permissions: preset });
         saveState();
         document.getElementById('newStaffName').value = '';
+        document.getElementById('newStaffUsername').value = '';
+        document.getElementById('newStaffPassword').value = '';
         renderAdminStaff();
         showToast('تم إضافة المشرف');
       });
