@@ -829,7 +829,7 @@
             name: 'معطف كشمير أسود',
             category: 'معاطف',
             price: 340,
-            sizes: ['S', 'M', 'L', 'XL'],
+            sizes: ['S', 'M', 'L', 'XL', 'XXL'],
             colors: ['أسود', 'فحمي'],
             weights: ['60-70kg', '70-80kg', '80-95kg'],
             heights: ['165-172cm', '173-180cm', '181-190cm'],
@@ -844,7 +844,7 @@
             name: 'جاكيت كلاسيك',
             category: 'جاكيتات',
             price: 265,
-            sizes: ['S', 'M', 'L', 'XL'],
+            sizes: ['S', 'M', 'L', 'XL', 'XXL'],
             colors: ['أسود', 'زيتي'],
             weights: ['60-70kg', '70-80kg', '80-95kg'],
             heights: ['165-172cm', '173-180cm', '181-190cm'],
@@ -858,7 +858,7 @@
             name: 'تيشيرت أوفرسايز',
             category: 'تيشيرتات',
             price: 95,
-            sizes: ['M', 'L', 'XL'],
+            sizes: ['M', 'L', 'XL', 'XXL'],
             colors: ['أسود', 'أبيض', 'رمادي'],
             weights: ['60-70kg', '70-80kg', '80-95kg'],
             heights: ['165-172cm', '173-180cm', '181-190cm'],
@@ -888,35 +888,42 @@
 
       function recommendSize(sizes, weight, height) {
         if (!Array.isArray(sizes) || !sizes.length) return 'M';
-        const meter = Math.max(1, height) / 100;
-        const bmi = weight / (meter * meter);
-        let rank;
-        if (bmi < 18.5 || weight < 55) rank = 0;
-        else if (bmi < 21.5 || weight < 65) rank = 1;
-        else if (bmi < 24.5 || weight < 75) rank = 2;
-        else if (bmi < 27.5 || weight < 85) rank = 3;
-        else if (bmi < 30.5 || weight < 95) rank = 4;
-        else rank = 5;
+        let recommended = 'M';
 
-        const rankNames = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-        const exact = sizes.find((size) => size.trim().toUpperCase() === rankNames[rank]);
+        if (weight >= 110 && height >= 190) {
+          recommended = 'XXL';
+        } else if (weight > 90 && height >= 190) {
+          recommended = 'XL';
+        } else if (weight >= 75 && weight <= 90 && height <= 190) {
+          recommended = 'L';
+        } else if (weight >= 75 && weight <= 90 && height > 190) {
+          recommended = 'XL';
+        } else if (weight >= 50 && weight <= 65 && height >= 165 && height <= 175) {
+          recommended = 'M';
+        } else if (weight < 50 || height < 165) {
+          recommended = 'S';
+        } else if (weight > 65 && weight < 75) {
+          recommended = 'M';
+        } else if (weight > 90) {
+          recommended = 'XL';
+        } else {
+          recommended = 'L';
+        }
+
+        const exact = sizes.find((size) => size.trim().toUpperCase() === recommended);
         if (exact) return exact;
 
-        const rankedSizes = sizes.map((size) => {
-          const name = size.trim().toUpperCase();
-          const knownRank = rankNames.indexOf(name);
-          return knownRank >= 0 ? knownRank : Math.round((sizes.indexOf(size) / Math.max(1, sizes.length - 1)) * 5);
-        });
-        let closestIndex = 0;
-        let closestDistance = Infinity;
-        rankedSizes.forEach((availableRank, index) => {
-          const distance = Math.abs(availableRank - rank);
-          if (distance < closestDistance) {
-            closestDistance = distance;
-            closestIndex = index;
-          }
-        });
-        return sizes[closestIndex];
+        const rankNames = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+        const rank = rankNames.indexOf(recommended);
+        if (rank >= 0) {
+          const closest = sizes.reduce((best, size, index) => {
+            const sizeRank = rankNames.indexOf(size.trim().toUpperCase());
+            const distance = sizeRank >= 0 ? Math.abs(sizeRank - rank) : sizes.length;
+            return distance < best.distance ? { index, distance } : best;
+          }, { index: 0, distance: Infinity });
+          return sizes[closest.index];
+        }
+        return sizes.includes(recommended) ? recommended : sizes[0];
       }
 
       // Safe localStorage load/save
@@ -1186,7 +1193,7 @@
               ${mediaList.map((_, i) => `<span class="w-2 h-2 rounded-full ${i === idx ? 'bg-white' : 'bg-white/35'}"></span>`).join('')}
             </div>
           ` : '';
-          const sizes = p.sizes && p.sizes.length ? p.sizes : ['S', 'M', 'L', 'XL'];
+          const sizes = p.sizes && p.sizes.length ? p.sizes : ['S', 'M', 'L', 'XL', 'XXL'];
           if (!cardSelections[p.id]) {
             cardSelections[p.id] = {
               size: recommendSize(sizes, 70, 170),
@@ -1195,10 +1202,6 @@
               manualSize: false
             };
           }
-          const selection = cardSelections[p.id];
-          const sizeIndex = Math.max(0, sizes.indexOf(selection.size));
-          const weightValue = Number(selection.weight) || 70;
-          const heightValue = Number(selection.height) || 170;
 
           return `
             <article class="product-card overflow-hidden flex flex-col">
@@ -1211,29 +1214,6 @@
                 <div class="cursor-pointer" data-open-prod="${escapeHtml(p.id)}">
                   <h3 class="text-sm sm:text-lg font-bold text-white">${escapeHtml(p.name)}</h3>
                   <p class="text-[11px] sm:text-xs text-zinc-400 mt-1 line-clamp-2">${escapeHtml(p.description || '')}</p>
-                </div>
-                <div class="space-y-2.5" data-card-options="${escapeHtml(p.id)}">
-                  <div class="space-y-1">
-                    <div class="flex items-center justify-between gap-2 text-[10px] sm:text-xs text-zinc-400">
-                      <span>المقاس</span>
-                      <span id="cardSizeValue-${escapeHtml(p.id)}" class="font-bold text-white">${escapeHtml(selection.size || sizes[sizeIndex])}</span>
-                    </div>
-                    <input type="range" class="product-range" min="0" max="${sizes.length - 1}" value="${sizeIndex}" step="1" data-card-size="${escapeHtml(p.id)}" aria-label="اختيار مقاس ${escapeHtml(p.name)}" />
-                  </div>
-                  <div class="space-y-1">
-                    <div class="flex items-center justify-between gap-2 text-[10px] sm:text-xs text-zinc-400">
-                      <span>الطول</span>
-                      <span id="cardHeightValue-${escapeHtml(p.id)}" class="font-bold text-white">${heightValue} سم</span>
-                    </div>
-                    <input type="range" class="product-range" min="140" max="220" value="${heightValue}" step="1" data-card-height="${escapeHtml(p.id)}" aria-label="اختيار طول ${escapeHtml(p.name)}" />
-                  </div>
-                  <div class="space-y-1">
-                    <div class="flex items-center justify-between gap-2 text-[10px] sm:text-xs text-zinc-400">
-                      <span>الوزن</span>
-                      <span id="cardWeightValue-${escapeHtml(p.id)}" class="font-bold text-white">${weightValue} كغ</span>
-                    </div>
-                    <input type="range" class="product-range" min="40" max="150" value="${weightValue}" step="1" data-card-weight="${escapeHtml(p.id)}" aria-label="اختيار وزن ${escapeHtml(p.name)}" />
-                  </div>
                 </div>
                 <div class="flex items-center justify-between pt-2">
                   <span class="text-sm sm:text-lg font-bold text-white font-brand">$${Number(p.price).toFixed(2)}</span>
@@ -1276,60 +1256,6 @@
           });
         });
 
-        grid.querySelectorAll('[data-card-size]').forEach((range) => {
-          range.addEventListener('click', (e) => e.stopPropagation());
-          range.addEventListener('input', () => {
-            const id = range.dataset.cardSize;
-            const prod = state.products.find((x) => x.id === id);
-            const sizes = prod && prod.sizes && prod.sizes.length ? prod.sizes : ['S', 'M', 'L', 'XL'];
-            const value = sizes[Number(range.value)] || sizes[0];
-            cardSelections[id] = { ...cardSelections[id], size: value, manualSize: true };
-            const label = document.getElementById(`cardSizeValue-${id}`);
-            if (label) label.textContent = value;
-          });
-        });
-
-        grid.querySelectorAll('[data-card-height]').forEach((range) => {
-          range.addEventListener('click', (e) => e.stopPropagation());
-          range.addEventListener('input', () => {
-            const id = range.dataset.cardHeight;
-            const value = Number(range.value);
-            cardSelections[id] = { ...cardSelections[id], height: value };
-            const label = document.getElementById(`cardHeightValue-${id}`);
-            if (label) label.textContent = `${value} سم`;
-            if (!cardSelections[id].manualSize) {
-              const prod = state.products.find((x) => x.id === id);
-              const sizes = prod && prod.sizes && prod.sizes.length ? prod.sizes : ['S', 'M', 'L', 'XL'];
-              const recommended = recommendSize(sizes, cardSelections[id].weight || 70, value);
-              cardSelections[id].size = recommended;
-              const sizeLabel = document.getElementById(`cardSizeValue-${id}`);
-              const sizeRange = document.querySelector(`[data-card-size="${CSS.escape(id)}"]`);
-              if (sizeLabel) sizeLabel.textContent = recommended;
-              if (sizeRange) sizeRange.value = String(Math.max(0, sizes.indexOf(recommended)));
-            }
-          });
-        });
-
-        grid.querySelectorAll('[data-card-weight]').forEach((range) => {
-          range.addEventListener('click', (e) => e.stopPropagation());
-          range.addEventListener('input', () => {
-            const id = range.dataset.cardWeight;
-            const value = Number(range.value);
-            cardSelections[id] = { ...cardSelections[id], weight: value };
-            const label = document.getElementById(`cardWeightValue-${id}`);
-            if (label) label.textContent = `${value} كغ`;
-            if (!cardSelections[id].manualSize) {
-              const prod = state.products.find((x) => x.id === id);
-              const sizes = prod && prod.sizes && prod.sizes.length ? prod.sizes : ['S', 'M', 'L', 'XL'];
-              const recommended = recommendSize(sizes, value, cardSelections[id].height || 170);
-              cardSelections[id].size = recommended;
-              const sizeLabel = document.getElementById(`cardSizeValue-${id}`);
-              const sizeRange = document.querySelector(`[data-card-size="${CSS.escape(id)}"]`);
-              if (sizeLabel) sizeLabel.textContent = recommended;
-              if (sizeRange) sizeRange.value = String(Math.max(0, sizes.indexOf(recommended)));
-            }
-          });
-        });
       }
 
       // Product Detail Modal
@@ -1341,7 +1267,7 @@
           ? product.media
           : [{ type: 'image', url: 'https://placehold.co/800x1000/111114/ffffff?text=RAQAZ' }];
         let activeSlide = 0;
-        const sizesForRecommendation = product.sizes && product.sizes.length ? product.sizes : ['S', 'M', 'L', 'XL'];
+        const sizesForRecommendation = product.sizes && product.sizes.length ? product.sizes : ['S', 'M', 'L', 'XL', 'XXL'];
         if (!cardSelections[productId]) {
           cardSelections[productId] = {
             size: recommendSize(sizesForRecommendation, 70, 170),
@@ -1393,7 +1319,7 @@
                     <p class="text-xs text-zinc-300">المقاس المناسب: <span id="modalSizeRecommendation" class="font-bold text-white">${escapeHtml(selectedSize)}</span></p>
                   </div>
                   <div class="flex flex-wrap gap-2">
-                    ${(product.sizes || ['S', 'M', 'L', 'XL']).map((sz) => `
+                    ${(product.sizes || ['S', 'M', 'L', 'XL', 'XXL']).map((sz) => `
                       <button type="button" data-size-pick="${escapeHtml(sz)}" class="${selectedSize === sz ? 'btn-primary' : 'btn-glass'} min-w-[3.2rem] px-4 py-2 text-xs sm:text-sm">${escapeHtml(sz)}</button>
                     `).join('')}
                   </div>
@@ -1460,7 +1386,7 @@
           const weightRange = document.getElementById('modalWeightRange');
           const heightRange = document.getElementById('modalHeightRange');
           const syncRecommendation = () => {
-            const sizes = product.sizes && product.sizes.length ? product.sizes : ['S', 'M', 'L', 'XL'];
+            const sizes = product.sizes && product.sizes.length ? product.sizes : ['S', 'M', 'L', 'XL', 'XXL'];
             if (!cardSelections[productId].manualSize) {
               selectedSize = recommendSize(sizes, selectedWeight, selectedHeight);
               cardSelections[productId].size = selectedSize;
@@ -1469,10 +1395,6 @@
               content.querySelectorAll('[data-size-pick]').forEach((btn) => {
                 btn.className = `${selectedSize === btn.dataset.sizePick ? 'btn-primary' : 'btn-glass'} min-w-[3.2rem] px-4 py-2 text-xs sm:text-sm`;
               });
-              const cardSizeRange = document.querySelector(`[data-card-size="${CSS.escape(productId)}"]`);
-              const cardSizeLabel = document.getElementById(`cardSizeValue-${productId}`);
-              if (cardSizeRange) cardSizeRange.value = String(Math.max(0, sizes.indexOf(selectedSize)));
-              if (cardSizeLabel) cardSizeLabel.textContent = selectedSize;
             }
           };
           if (weightRange) weightRange.oninput = () => {
@@ -1685,7 +1607,7 @@
         document.getElementById('prodFormTitle').textContent = 'إضافة منتج جديد';
         document.getElementById('prodName').value = '';
         document.getElementById('prodPrice').value = '';
-        document.getElementById('prodSizes').value = 'S, M, L, XL';
+        document.getElementById('prodSizes').value = 'S, M, L, XL, XXL';
         document.getElementById('prodColors').value = 'أسود, رمادي';
         document.getElementById('prodWeights').value = '60-70kg, 70-80kg, 80-95kg';
         document.getElementById('prodHeights').value = '165-172cm, 173-180cm, 181-190cm';
@@ -1722,7 +1644,7 @@
             document.getElementById('prodName').value = p.name;
             document.getElementById('prodCategory').value = p.category;
             document.getElementById('prodPrice').value = p.price;
-            document.getElementById('prodSizes').value = (p.sizes || ['S', 'M', 'L', 'XL']).join(', ');
+            document.getElementById('prodSizes').value = (p.sizes || ['S', 'M', 'L', 'XL', 'XXL']).join(', ');
             document.getElementById('prodColors').value = (p.colors || ['أسود', 'رمادي']).join(', ');
             document.getElementById('prodWeights').value = (p.weights || ['60-70kg', '70-80kg', '80-95kg']).join(', ');
             document.getElementById('prodHeights').value = (p.heights || ['165-172cm', '173-180cm', '181-190cm']).join(', ');
