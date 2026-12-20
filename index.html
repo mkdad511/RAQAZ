@@ -890,24 +890,18 @@
         if (!Array.isArray(sizes) || !sizes.length) return 'M';
         let recommended = 'M';
 
-        if (weight >= 110 && height >= 190) {
-          recommended = 'XXL';
-        } else if (weight > 90 && height >= 190) {
-          recommended = 'XL';
-        } else if (weight >= 75 && weight <= 90 && height <= 190) {
+        if (height >= 190) {
+          recommended = weight >= 110 ? 'XXL' : 'XL';
+        } else if (height >= 176) {
           recommended = 'L';
-        } else if (weight >= 75 && weight <= 90 && height > 190) {
-          recommended = 'XL';
-        } else if (weight >= 50 && weight <= 65 && height >= 165 && height <= 175) {
+          if (weight < 50) recommended = 'M';
+          else if (weight >= 110) recommended = 'XL';
+        } else if (height >= 165) {
           recommended = 'M';
-        } else if (weight < 50 || height < 165) {
-          recommended = 'S';
-        } else if (weight > 65 && weight < 75) {
-          recommended = 'M';
-        } else if (weight > 90) {
-          recommended = 'XL';
+          if (weight < 50) recommended = 'S';
+          else if (weight >= 75) recommended = 'L';
         } else {
-          recommended = 'L';
+          recommended = weight >= 100 ? 'M' : 'S';
         }
 
         const exact = sizes.find((size) => size.trim().toUpperCase() === recommended);
@@ -1790,10 +1784,27 @@
         });
         saveState();
 
-        const lines = state.cart.map((i) =>
-          `الاسم ${name}، العنوان ${address}، الرقم ${phone}، المنتج ${i.name} (×${i.qty})، اللون ${i.color || 'أسود'}، القياس ${i.size}، الوزن ${i.weight || '-'}، الطول ${i.height || '-'}`
-        );
-        const message = `طلب جديد (${orderId}):\n${lines.join('\n')}\nالإجمالي: $${total.toFixed(2)}`;
+        const itemLines = state.cart.flatMap((item, index) => [
+          `${index + 1}. ${item.name}`,
+          `   المقاس: ${item.size}`,
+          `   اللون: ${item.color || 'أسود'}`,
+          `   الوزن: ${item.weight ? `${item.weight} كغ` : '-'}`,
+          `   الطول: ${item.height ? `${item.height} سم` : '-'}`,
+          `   الكمية: ${item.qty}`,
+          `   السعر: $${(item.price * item.qty).toFixed(2)}`
+        ]);
+        const message = [
+          `طلب جديد (${orderId})`,
+          '',
+          `الاسم: ${name}`,
+          `رقم الهاتف: ${phone}`,
+          `العنوان: ${address}`,
+          '',
+          'تفاصيل المنتجات:',
+          ...itemLines,
+          '',
+          `الإجمالي: $${total.toFixed(2)}`
+        ].join('\n');
 
         const wa = (state.copy.whatsapp || '').replace(/\D/g, '');
         if (wa) {
