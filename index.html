@@ -36,6 +36,67 @@
       min-height: 100vh;
     }
 
+    #printReceipt {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: 80mm auto;
+        margin: 0;
+      }
+      html, body {
+        width: 80mm;
+        margin: 0;
+        padding: 0;
+        background: #ffffff !important;
+        color: #000000 !important;
+        overflow: visible;
+      }
+      body * {
+        visibility: hidden;
+      }
+      #printReceipt,
+      #printReceipt * {
+        visibility: visible;
+      }
+      #printReceipt {
+        display: block !important;
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 80mm;
+        min-height: 100mm;
+        margin: 0;
+        padding: 5mm;
+        background: #ffffff;
+        color: #000000;
+        font-family: 'Cairo', 'Arial', sans-serif;
+        direction: rtl;
+        font-size: 11px;
+        line-height: 1.55;
+      }
+      #printReceipt img {
+        max-height: 22mm;
+        max-width: 55mm;
+        object-fit: contain;
+        margin: 0 auto 3mm;
+      }
+      #printReceipt .receipt-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 3mm;
+      }
+      #printReceipt .receipt-divider {
+        border-top: 1px dashed #000000;
+        margin: 3mm 0;
+      }
+      #printReceipt .receipt-item {
+        margin-bottom: 3mm;
+        break-inside: avoid;
+      }
+    }
+
     .font-brand {
       font-family: 'Inter', sans-serif;
     }
@@ -740,6 +801,11 @@
                 <input id="coverUploadInput" type="file" accept="image/*" class="hidden" />
               </label>
               <button id="clearCoverBtn" type="button" class="btn-danger px-4 py-2 text-xs">إزالة الغلاف</button>
+              <label class="btn-glass px-4 py-2 text-xs inline-flex items-center gap-2">
+                <span>شعار الإيصال 80 مم</span>
+                <input id="receiptLogoUpload" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="clearReceiptLogoBtn" type="button" class="btn-danger px-4 py-2 text-xs">إزالة شعار الإيصال</button>
               <label class="inline-flex items-center gap-2 text-xs cursor-pointer mr-auto">
                 <input id="toggleAnnouncementChk" type="checkbox" class="accent-white w-4 h-4" />
                 <span>إظهار شريط الإعلان</span>
@@ -848,6 +914,8 @@
     </div>
   </div>
 
+  <div id="printReceipt" aria-hidden="true"></div>
+
   <!-- Application Script -->
   <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -867,6 +935,7 @@
         showFooterTiktok: false,
         showFooterWhatsapp: false,
         coverMediaId: null,
+        receiptLogoMediaId: null,
         activeCategory: 'all',
         categories: ['معاطف', 'جاكيتات', 'تيشيرتات'],
         copy: {
@@ -1916,6 +1985,76 @@
         document.getElementById('statSalesYear').textContent = `$${salesYear.toFixed(2)}`;
       }
 
+      async function printOrderReceipt(orderId) {
+        const order = state.orders.find((o) => o.id === orderId);
+        if (!order) {
+          showToast('تعذر العثور على الطلب');
+          return;
+        }
+
+        let logoHtml = '<div style="text-align:center;font-size:24px;font-weight:800;letter-spacing:4px;font-family:Inter,Arial,sans-serif">RAQAZ</div>';
+        if (state.receiptLogoMediaId) {
+          try {
+            const logoUrl = await getMediaObjectURL({ id: state.receiptLogoMediaId });
+            logoHtml = `<img src="${escapeHtml(logoUrl)}" alt="RAQAZ" />`;
+          } catch (err) {
+            console.warn('Receipt logo unavailable:', err);
+          }
+        }
+
+        const lineItems = Array.isArray(order.lineItems) && order.lineItems.length
+          ? order.lineItems
+          : (order.items || []).map((item) => ({
+              name: item,
+              size: '-',
+              color: '-',
+              qty: 1,
+              unitPrice: Number(order.total) || 0,
+              total: Number(order.total) || 0
+            }));
+
+        const itemHtml = lineItems.map((item) => `
+          <div class="receipt-item">
+            <strong>${escapeHtml(item.name)}</strong>
+            <div class="receipt-row"><span>المقاس: ${escapeHtml(item.size || '-')}</span><span>اللون: ${escapeHtml(item.color || '-')}</span></div>
+            ${item.weight ? `<div>الوزن: ${escapeHtml(item.weight)} كغ</div>` : ''}
+            ${item.height ? `<div>الطول: ${escapeHtml(item.height)} سم</div>` : ''}
+            <div class="receipt-row">
+              <span>السعر الفردي: $${Number(item.unitPrice).toFixed(2)}</span>
+              <span>الكمية: ${Number(item.qty)}</span>
+            </div>
+            <div class="receipt-row"><strong>السعر:</strong><strong>$${Number(item.total).toFixed(2)}</strong></div>
+          </div>
+        `).join('');
+
+        const receipt = document.getElementById('printReceipt');
+        receipt.innerHTML = `
+          <div style="text-align:center">
+            ${logoHtml}
+            <div style="font-weight:700">ايصال طلب</div>
+          </div>
+          <div class="receipt-divider"></div>
+          <div class="receipt-row"><strong>رقم الإيصال</strong><strong>${escapeHtml(order.receiptCode || order.id)}</strong></div>
+          <div class="receipt-row"><span>التاريخ</span><span>${escapeHtml(order.date || '')}</span></div>
+          <div class="receipt-divider"></div>
+          <div><strong>الاسم:</strong> ${escapeHtml(order.customer)}</div>
+          <div><strong>رقم الهاتف:</strong> ${escapeHtml(order.phone)}</div>
+          <div><strong>العنوان:</strong> ${escapeHtml(order.address)}</div>
+          <div class="receipt-divider"></div>
+          ${itemHtml}
+          <div class="receipt-divider"></div>
+          <div class="receipt-row" style="font-size:15px"><strong>الإجمالي الكلي</strong><strong>$${Number(order.total).toFixed(2)}</strong></div>
+          <div class="receipt-divider"></div>
+          <div style="text-align:center;font-weight:700">شكراً لاختيارك RAQAZ</div>
+        `;
+
+        receipt.setAttribute('aria-hidden', 'false');
+        setTimeout(() => {
+          window.print();
+          setTimeout(() => receipt.setAttribute('aria-hidden', 'true'), 500);
+        }, 100);
+      }
+
       function renderAdminOrders() {
         const wrap = document.getElementById('adminOrdersList');
         if (!wrap) return;
@@ -1936,6 +2075,7 @@
               <option value="completed" ${o.status === 'completed' ? 'selected' : ''}>منفذ</option>
               <option value="rejected" ${o.status === 'rejected' ? 'selected' : ''}>مرفوض</option>
             </select>
+            <button type="button" data-print-order="${escapeHtml(o.id)}" class="btn-primary w-full mt-2 px-4 py-2 text-xs">طباعة إيصال 80 مم</button>
           </div>
         `).join('');
 
@@ -1948,6 +2088,12 @@
             renderDashboard();
             renderAdminOrders();
             showToast('تم تحديث حالة الطلب');
+          });
+        });
+
+        wrap.querySelectorAll('[data-print-order]').forEach((button) => {
+          button.addEventListener('click', () => {
+            printOrderReceipt(button.dataset.printOrder);
           });
         });
       }
@@ -2001,18 +2147,37 @@
         }
 
         const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
-        const orderId = 'ORD-' + Date.now().toString().slice(-6);
-        const summaryItems = state.cart.map((i) => `${i.name} (${i.size} / ${i.color} ×${i.qty})`);
+        const now = new Date();
+        const dateCode = [
+          String(now.getFullYear()).slice(-2),
+          String(now.getMonth() + 1).padStart(2, '0'),
+          String(now.getDate()).padStart(2, '0')
+        ].join('');
+        const randomCode = Math.random().toString(36).slice(2, 8).toUpperCase();
+        const orderId = `RZ-${dateCode}-${randomCode}`;
+        const lineItems = state.cart.map((item) => ({
+          name: item.name,
+          size: item.size,
+          color: item.color || 'أسود',
+          weight: item.weight || '-',
+          height: item.height || '-',
+          qty: item.qty,
+          unitPrice: Number(item.price),
+          total: Number(item.price) * item.qty
+        }));
+        const summaryItems = lineItems.map((i) => `${i.name} (${i.size} / ${i.color} ×${i.qty})`);
 
         state.orders.unshift({
           id: orderId,
-          date: new Date().toLocaleDateString('ar'),
-          createdAt: new Date().toISOString(),
+          receiptCode: orderId,
+          date: now.toLocaleDateString('ar'),
+          createdAt: now.toISOString(),
           status: 'processing',
           customer: name,
           phone,
           address,
           items: summaryItems,
+          lineItems,
           total
         });
         saveState();
@@ -2228,6 +2393,27 @@
         saveState();
         applyStoreCopy();
         showToast('تمت إزالة صورة الغلاف');
+      });
+
+      document.getElementById('receiptLogoUpload').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const id = 'receipt-logo-' + Date.now();
+        try {
+          await saveMediaBlob(id, file);
+          state.receiptLogoMediaId = id;
+          saveState();
+          showToast('تم حفظ شعار الإيصال');
+        } catch (err) {
+          showToast('تعذر حفظ شعار الإيصال');
+        }
+        e.target.value = '';
+      });
+
+      document.getElementById('clearReceiptLogoBtn').addEventListener('click', () => {
+        state.receiptLogoMediaId = null;
+        saveState();
+        showToast('تمت إزالة شعار الإيصال');
       });
 
       document.getElementById('saveCopyBtn').addEventListener('click', () => {
