@@ -890,7 +890,15 @@
         if (!Array.isArray(sizes) || !sizes.length) return 'M';
         let recommended = 'M';
 
-        if (height >= 190) {
+        if (weight >= 110 && height >= 190) {
+          recommended = 'XXL';
+        } else if (weight >= 95 && height >= 185) {
+          recommended = 'XL';
+        } else if (height >= 180 && height <= 192 && weight >= 65 && weight <= 85) {
+          recommended = 'L';
+        } else if (height >= 165 && height <= 178 && weight <= 75) {
+          recommended = 'M';
+        } else if (height >= 190) {
           recommended = weight >= 110 ? 'XXL' : 'XL';
         } else if (height >= 176) {
           recommended = 'L';
